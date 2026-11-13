@@ -143,7 +143,6 @@ def main() -> int:
     planned_checkpoints = {number for number, _, body in plan_slices if has_checkpoint(body)}
     if automation == "afk" and (planned_checkpoints or checkpoint_slices):
         errors.append("AFK mode forbids blocking manual checkpoints")
-    mode = metadata.get("execution mode", "")
     boundary = metadata.get("boundary state", "")
     evidence = metadata.get("boundary evidence", "")
     attempts = metadata.get("blocker attempts", "")
@@ -151,11 +150,10 @@ def main() -> int:
     next_action = metadata.get("next action", "")
     ledger_plan = metadata.get("plan", "")
     unchecked_requirements = re.findall(r"^\s*- \[ \] ", ledger_text, re.MULTILINE)
+    mode = metadata.get("execution mode", "")
 
-    if mode not in {"boundary-driven", "single-slice", "continuous"}:
-        errors.append(
-            "Execution mode must be `boundary-driven`, `single-slice`, or `continuous`"
-        )
+    if mode not in {"boundary-driven", "continuous"}:
+        errors.append("Execution mode must be `boundary-driven` or `continuous`")
     if boundary not in ALLOWED_BOUNDARIES:
         errors.append(
             "Boundary state must be slice_complete, manual_checkpoint, "
@@ -173,8 +171,12 @@ def main() -> int:
     if boundary == "slice_complete":
         if mode == "continuous":
             errors.append("slice_complete handoff is not allowed in continuous mode")
+        if metadata.get("overall status", "") != "in_progress":
+            errors.append("slice_complete requires Overall status `in_progress`")
         if "complete" not in statuses:
             errors.append("slice_complete requires at least one completed slice")
+        if "pending" not in statuses:
+            errors.append("slice_complete requires at least one remaining pending slice")
         if not evidence or evidence.lower() == "none":
             errors.append("slice_complete requires concrete Boundary evidence")
         if "remaining requirements" not in ledger_text.lower():

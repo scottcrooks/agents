@@ -28,7 +28,7 @@ Operating contract:
 
 The invoking prompt may declare `Automation mode: afk` or `Automation mode: interactive`. Treat the declared mode as authoritative.
 
-Default to `interactive` when no mode is declared, and record the selected automation mode in both the plan and ledger. It is separate from implementation's execution mode.
+Default to `interactive` when no mode is declared, and record the selected automation mode in both the plan and ledger. It controls whether implementation may require a blocking human checkpoint.
 
 In `afk` mode, produce a plan whose implementation and validation can proceed autonomously:
 
@@ -159,15 +159,14 @@ When invoked:
   - Completed at
   - Validation result
   - Notes limited to execution facts
-- Initialize the boundary-control metadata required by `implement-plan`:
-  - Execution mode: `continuous` unless the caller explicitly selects another mode
+- Initialize the stopping-state metadata required by `implement-plan`:
   - Boundary state: `active`
   - Boundary evidence: `none`
   - Validation: `not run`
   - Blocker attempts: `none`
   - Unblock condition: `none`
 - Include a `Remaining requirements` checklist for the first slice, copied or faithfully derived from that slice's planned change, validation, and completion signal
-- Use `active` only while execution is in progress. Before handoff, `implement-plan` must replace it with a checker-accepted boundary: `slice_complete`, `manual_checkpoint`, `hard_blocker`, `plan_complete`, or `cancelled`.
+- Use `active` only while execution is in progress. Before ending the goal, `implement-plan` must replace it with a checker-accepted stopping state: `manual_checkpoint`, `hard_blocker`, `plan_complete`, or `cancelled`.
 
 ### Subagent usage
 
@@ -280,7 +279,6 @@ Initialize the companion status ledger with this shape:
 - Research: [path]
 - Overall status: `not_started`
 - Automation mode: [same as plan]
-- Execution mode: `continuous`
 - Boundary state: `active`
 - Boundary evidence: none
 - Validation: not run
@@ -311,7 +309,7 @@ Initialize the companion status ledger with this shape:
    - Notes: none
 ```
 
-The initialized ledger represents active execution setup, not a valid stopping boundary, so `plan_boundary_check.py` is expected to reject it until `implement-plan` records a real handoff boundary. Keep `Next action` concrete and keep the `Plan` filename identical to the implementation plan filename; the checker verifies both. Copy every slice number and name from `Execution Slices` to `Slice Status` in the same order, using consecutive top-level numbered entries starting at 1. Record the same automation mode in both artifacts. Use the exact field `Manual verification checkpoint: none` for slices without a blocking checkpoint; AFK plans always use `none`. At slice or plan completion, check every `Remaining Requirements` item and record a concrete top-level `Validation` result and `Boundary evidence`. At plan completion, also set `Overall status: complete`. For a manual checkpoint, set the slice status to `manual_checkpoint`. For a hard blocker, set the slice status to `blocked` and record concrete blocker attempts and an unblock condition. For cancellation, set both the slice and overall status to `cancelled`.
+The initialized ledger represents active execution setup, not a valid stopping state, so `plan_boundary_check.py` is expected to reject it until `implement-plan` records a terminal state. Keep `Next action` concrete and keep the `Plan` filename identical to the implementation plan filename; the checker verifies both. Copy every slice number and name from `Execution Slices` to `Slice Status` in the same order, using consecutive top-level numbered entries starting at 1. Record the same automation mode in both artifacts. Use the exact field `Manual verification checkpoint: none` for slices without a blocking checkpoint; AFK plans always use `none`. At plan completion, check every `Remaining Requirements` item, record a concrete top-level `Validation` result and `Boundary evidence`, and set `Overall status: complete`. For a manual checkpoint, set the slice status to `manual_checkpoint`. For a hard blocker, set the slice status to `blocked` and record concrete blocker attempts and an unblock condition. For cancellation, set both the slice and overall status to `cancelled`.
 
 ## Quality Bar
 

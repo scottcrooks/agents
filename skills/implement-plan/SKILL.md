@@ -1,11 +1,11 @@
 ---
 name: implement-plan
-description: Execute or resume an approved plan in validated slices, including through a Codex goal, maintaining its status ledger and checking each handoff boundary.
+description: Execute or resume an approved plan in validated slices, including through a Codex goal, maintaining its status ledger and checking each stopping state.
 ---
 
 # Implement Plan
 
-Execute the approved plan in order. Treat the plan as the execution contract and its companion status ledger as the resume and boundary authority.
+Execute the approved plan in order. Treat the plan as the execution contract and its companion status ledger as the resume and completion authority.
 
 Implementation runs on Luna; the caller configures the model and reasoning effort. Choose effort according to the work; stopping rules do not establish reasoning sufficiency. Resolve implementation details within the approved design; surface material missing decisions instead of inventing them.
 
@@ -13,24 +13,26 @@ Implementation runs on Luna; the caller configures the model and reasoning effor
 
 Preserve `Automation mode: afk` or `Automation mode: interactive` under the plan's `## Execution Context` and ledger's `## Metadata`. An explicit caller instruction is authoritative; otherwise use the plan's mode, defaulting to `interactive` if absent. Fill missing mode fields and reconcile any mismatch before execution. AFK mode permits no blocking manual checkpoint or human-gated remaining requirement. Keep optional review-time checks in the plan for PR review.
 
-Choose and record implementation's separate execution mode in the ledger. Use an explicit caller selection first, otherwise preserve the recorded mode; default to `continuous` when neither supplies one:
+Choose and record a separate `Execution mode` in the ledger. An explicit caller selection takes precedence; otherwise preserve the recorded mode and default to `boundary-driven`:
 
 | Execution mode | Continuation rule |
 | --- | --- |
-| `continuous` (default) | Continue until plan completion, a plan-defined manual checkpoint, or a hard blocker; honor explicit user requests to stop. |
-| `boundary-driven` (only on explicit request or already recorded) | At a completed slice, either hand back or activate the next slice and continue. |
-| `single-slice` (only on explicit request) | Complete exactly one slice and hand back. |
+| `boundary-driven` (default and goal execution) | At each completed slice, record a `slice_complete` boundary so execution can resume from the ledger; outside a goal, the caller may instead activate the next slice and continue in the same turn. |
+| `continuous` (only on explicit request) | Continue through every slice in the same run until plan completion, a plan-defined manual checkpoint, or a hard blocker. Never hand back at `slice_complete`. |
+
+When invoked through `/goal implement-plan <plan-path>` or `/goal $implement-plan <plan-path>`, use `boundary-driven` mode. At each completed slice, persist the ledger and reach `slice_complete`; resume the next slice from that durable state after goal continuation or compaction. Continue the goal until the plan is complete or verified human intervention is required.
 
 ## Goal execution
 
-`/goal implement-plan <plan-path>` is sufficient. Its objective is to execute the plan in `continuous` mode until the plan is complete or verified human intervention is required. Reconcile an inherited ledger mode with that request unless the user explicitly limits execution. `/goal $implement-plan <plan-path>` has the same meaning. Do not require the user to restate acceptance criteria, validation, scope, ledger instructions, or these stopping conditions.
+Run this skill in a goal with `/goal implement-plan <plan-path>` or `/goal $implement-plan <plan-path>`. Use `boundary-driven` execution mode. Finish and record one slice at a time, hand back at `slice_complete`, then resume the next eligible slice from the plan and ledger when the goal continues. Continue through all slices until the plan is complete or verified human intervention is required. Do not require the user to restate acceptance criteria, validation, scope, ledger instructions, or these stopping conditions.
 
-- Derive the goal's stopping conditions from the plan and companion ledger. Preserve the plan's non-goals and PR/review boundaries. Complete the goal when the boundary checker accepts either:
-  - **Finished implementation:** `Overall status: complete` and `Boundary state: plan_complete`, with all slices, acceptance criteria, and required final/cross-slice validation supported by evidence.
-  - **Human intervention required:** `Overall status: blocked` and `Boundary state: hard_blocker` passing the hard-blocker test, or a plan-defined interactive `manual_checkpoint` requiring user confirmation. Record what was attempted, why autonomous progress cannot continue, and the exact input or action needed.
+- Derive the goal's stopping conditions from the plan and companion ledger. Preserve the plan's non-goals and PR/review boundaries:
+  - **Finished implementation:** Complete the goal when the boundary checker accepts `Overall status: complete` and `Boundary state: plan_complete`, with all slices, acceptance criteria, and required final/cross-slice validation supported by evidence.
+  - **Intermediate checkpoint:** At a verified `Overall status: in_progress` and `Boundary state: slice_complete`, keep the goal active and resume the next eligible slice from the ledger after continuation or compaction.
+  - **Human intervention required:** A verified `Overall status: blocked` and `Boundary state: hard_blocker` passing the hard-blocker test, or a plan-defined interactive `manual_checkpoint` requiring user confirmation. Record what was attempted, why autonomous progress cannot continue, and the exact input or action needed.
 - Use available goal tools to inspect the matching active goal and maintain its lifecycle. Create a goal only when explicitly requested; an ordinary skill invocation remains usable without one. Do not replace an unrelated active goal or expand the plan to satisfy a broader objective without resolving the mismatch.
 - On automatic continuation, follow the same start/resume procedure against the saved plan and ledger. Resume unmet work rather than restarting or asking for a new prompt.
-- Mark the matching goal complete after one of those stopping conditions is verified. At a human-intervention boundary, completion means this autonomous run has finished; keep the ledger `blocked` or `manual_checkpoint`, preserve unfinished slices, and report that the implementation remains incomplete. Do not mark the plan complete or keep automatically retrying a verified human dependency.
+- Mark the matching goal complete only after finished implementation or a verified human-intervention boundary. At a human-intervention boundary, completion means this autonomous run has finished; keep the ledger `blocked` or `manual_checkpoint`, preserve unfinished slices, and report that the implementation remains incomplete. Do not mark the plan complete or keep automatically retrying a verified human dependency.
 - A completed slice, report, recoverable failure, or ledger update alone does not satisfy the goal. Automatic continuation must not bypass required user input. Honor user pause/cancellation and budget controls without treating them as achieved stopping conditions.
 - For an explicitly limited goal, such as one named slice, derive completion from that authorized subset and record the remaining plan work honestly. Do not broaden it into a whole-plan goal.
 
@@ -60,7 +62,7 @@ Every non-terminal commentary update must be followed by a concrete tool call in
 - Record completed and remaining work, relevant decisions or user corrections, latest validation evidence, and the next concrete action in the ledger's checklist and execution notes. Keep enough detail to resume a partially implemented slice without relying on chat memory.
 - Do not rely on automatic compaction to write files or provide an opportunity to save first. Before deliberately requesting compaction, save the current ledger.
 - After compaction, reread the ledger, the plan's scope and applicable shared constraints, and the active slice before further edits. Check relevant working-tree changes and any still-running command against the saved state; reconcile actual progress without repeating completed work or claiming unrun checks passed.
-- Compaction is not a stopping boundary. Resume the same execution mode and continue from the next unmet requirement.
+- Compaction is not a stopping point. Resume from the next unmet requirement and continue the goal.
 
 ## Boundary transition contract
 
@@ -69,13 +71,13 @@ At every transition, update `Current slice`, `Last completed slice`, `Next actio
 | Boundary state | Slice and overall status | Required evidence and continuation |
 | --- | --- | --- |
 | `active` | Active slice and overall `in_progress` | To continue after a completed slice, activate the next slice, replace its checklist, and reset boundary evidence/blocker fields. |
-| `slice_complete` | Completed slice `complete`; overall `in_progress` when work remains | Check all active requirements; set concrete `Boundary evidence` naming the completed slice and acceptance evidence; record top-level `Validation`. Only `boundary-driven` and `single-slice` may hand back here. |
-| `plan_complete` | Every slice and overall `complete` | Complete final/cross-slice validation and acceptance-criteria coverage; check all remaining requirements; set concrete `Boundary evidence` and top-level `Validation`. Use this state when no slices remain, including in `single-slice` mode. |
+| `slice_complete` | Completed slice `complete`; overall `in_progress` when work remains | Boundary-driven mode only. Check all active requirements; set concrete `Boundary evidence` naming the completed slice and acceptance evidence; record top-level `Validation`. In a goal, preserve the active goal and resume at the next pending slice after the checkpoint. |
+| `plan_complete` | Every slice and overall `complete` | Complete final/cross-slice validation and acceptance-criteria coverage; check all remaining requirements; set concrete `Boundary evidence` and top-level `Validation`. |
 | `manual_checkpoint` | Checkpoint slice and overall `manual_checkpoint` | Interactive mode only. The active slice must define `Manual verification checkpoint: [instructions]`. Record automated results and exact operator actions/expected results as `Boundary evidence`. Resume only on explicit confirmation. |
 | `hard_blocker` | Active slice and overall `blocked` | Pass the hard-blocker test; record concrete `Boundary evidence`, `Blocker attempts`, and `Unblock condition`. |
 | `cancelled` | Active slice and overall `cancelled` | Record explicit user cancellation/replacement in `Boundary evidence` and the concrete next action. |
 
-After a slice completes, apply the execution mode's continuation rule. Before any final response, reach a permitted boundary and run:
+After a slice completes, follow the execution mode's continuation rule. Before any final response, reach a permitted stopping state and run:
 
 ```bash
 python3 <implement-plan-skill-directory>/scripts/plan_boundary_check.py \
@@ -93,8 +95,8 @@ For a plan with one slice named `Reject updates by non-owners`, these are the co
 ## Metadata
 - Plan: thoughts/plans/YYYY-MM-DD-owner-check.md
 - Automation mode: afk
+- Execution mode: boundary-driven
 - Overall status: complete
-- Execution mode: continuous
 - Boundary state: plan_complete
 - Boundary evidence: Slice 1 satisfies AC1 owner success and AC2 non-owner rejection with unchanged data.
 - Validation: Repository-root `make check` passed, including the new ownership cases and final regression checks.
@@ -140,29 +142,4 @@ A correction, question, or added instruction does not cancel the plan. Address i
 
 ## Final report protocol
 
-Always end a completed turn with exactly these five tags in this order, with no prose before or after them. This format applies inside Sonata and in standalone skill use; it remains human-readable in both contexts.
-
-```xml
-<turnSummary>...</turnSummary>
-<turnErrors>...</turnErrors>
-<automatedValidation>...</automatedValidation>
-<manualValidation>...</manualValidation>
-<remainingSlices>...</remainingSlices>
-```
-
-Use a self-closing tag whenever a section is empty, and never omit a tag. Put the human-readable work summary in `turnSummary`, errors or blockers in `turnErrors`, and completed automated checks in `automatedValidation`.
-
-`remainingSlices` is a machine continuation signal:
-
-- Populate it only with the next concrete implementation slice that can start autonomously and immediately.
-- `<remainingSlices/>` means Sonata must not issue another implementation continuation.
-- Never put “no slices remain,” plan-completion bookkeeping, PR-review guidance, work requiring external input, or explanatory prose in it.
-
-Boundary mappings are exact:
-
-- A completed slice with another autonomous slice: populate `remainingSlices` with that next slice. `manualValidation` is normally empty; in AFK mode a genuine remaining slice still controls continuation even if contradictory manual validation text is present.
-- An interactive `manual_checkpoint`: populate `manualValidation` with the concrete actions available now and use `<remainingSlices/>`.
-- `plan_complete`: use both `<manualValidation/>` and `<remainingSlices/>`.
-- AFK review-time checks carried by the plan never become a `manual_checkpoint` or final-report `manualValidation`; leave them in the plan for PR generation.
-
-The final report's `turnSummary` must name the boundary state, active/completed slice, ledger update, and validation result or exact unblock condition.
+At a terminal state, give the user a concise human-readable recap. State whether the plan is complete or needs intervention, summarize the completed work, name the relevant validation results, and give the exact action needed when intervention is required. A `slice_complete` checkpoint is intermediate: keep the goal active and resume the next slice from the ledger. Keep remaining implementation work in the ledger. The ledger and boundary checker determine whether the goal is complete; the report does not control continuation.

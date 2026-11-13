@@ -49,8 +49,8 @@ class PlanBoundaryCheckTest(unittest.TestCase):
         values = {
             "Plan": str(self.plan),
             "Automation mode": "interactive",
+            "Execution mode": "continuous",
             "Overall status": "complete",
-            "Execution mode": "boundary-driven",
             "Boundary state": "plan_complete",
             "Boundary evidence": "Both ownership acceptance cases passed.",
             "Validation": "Ownership and regression checks passed from the repository root.",
@@ -86,18 +86,62 @@ class PlanBoundaryCheckTest(unittest.TestCase):
             self.assertIn(error, result.stderr)
 
     def test_complete_plan_is_accepted_in_each_execution_mode(self) -> None:
-        for mode in ("boundary-driven", "single-slice", "continuous"):
+        for mode in ("boundary-driven", "continuous"):
             with self.subTest(mode=mode):
                 self.write_artifacts(metadata={"Execution mode": mode})
                 self.check()
 
+    def test_missing_or_unknown_execution_mode_is_rejected(self) -> None:
+        for mode in (None, "single-slice", "unexpected"):
+            with self.subTest(mode=mode):
+                self.write_artifacts(metadata={"Execution mode": mode})
+                self.check(error="Execution mode must be")
+
     def test_slice_handoff_preserves_pending_slice(self) -> None:
         self.write_artifacts(
             ledger_entries=[(1, "Owner updates", "complete"), (2, "Reject non-owners", "pending")],
-            metadata={"Overall status": "in_progress", "Boundary state": "slice_complete",
-                      "Next action": "Implement slice 2."},
+            metadata={"Execution mode": "boundary-driven", "Overall status": "in_progress",
+                      "Boundary state": "slice_complete", "Next action": "Implement slice 2."},
         )
         self.check()
+
+    def test_slice_handoff_requires_complete_requirements_and_validation(self) -> None:
+        base = {"Execution mode": "boundary-driven", "Overall status": "in_progress",
+                "Boundary state": "slice_complete", "Next action": "Implement slice 2."}
+        for metadata, requirements, error in (
+            ({"Boundary evidence": "none"}, "- [x] Done.", "requires concrete Boundary evidence"),
+            ({"Validation": "not run"}, "- [x] Done.", "requires recorded validation results"),
+            ({}, "- [ ] Finish slice validation.", "unchecked Remaining requirements"),
+        ):
+            with self.subTest(metadata=metadata, requirements=requirements):
+                self.write_artifacts(
+                    ledger_entries=[(1, "Owner updates", "complete"), (2, "Reject non-owners", "pending")],
+                    metadata={**base, **metadata}, requirements=requirements,
+                )
+                self.check(error=error)
+
+    def test_continuous_mode_rejects_intermediate_slice_handoff(self) -> None:
+        self.write_artifacts(
+            ledger_entries=[(1, "Owner updates", "complete"), (2, "Reject non-owners", "pending")],
+            metadata={"Overall status": "in_progress", "Boundary state": "slice_complete"},
+        )
+        self.check(error="slice_complete handoff is not allowed in continuous mode")
+
+    def test_slice_handoff_requires_a_remaining_slice(self) -> None:
+        self.write_artifacts(
+            ledger_entries=[(1, "Owner updates", "complete"), (2, "Reject non-owners", "complete")],
+            metadata={"Execution mode": "boundary-driven", "Overall status": "in_progress",
+                      "Boundary state": "slice_complete"},
+        )
+        self.check(error="at least one remaining pending slice")
+
+    def test_slice_handoff_requires_at_least_one_completed_slice(self) -> None:
+        self.write_artifacts(
+            ledger_entries=[(1, "Owner updates", "pending"), (2, "Reject non-owners", "pending")],
+            metadata={"Execution mode": "boundary-driven", "Overall status": "in_progress",
+                      "Boundary state": "slice_complete"},
+        )
+        self.check(error="at least one completed slice")
 
     def test_missing_extra_renamed_reordered_or_renumbered_slices_are_rejected(self) -> None:
         entries = [
@@ -108,12 +152,10 @@ class PlanBoundaryCheckTest(unittest.TestCase):
             [(2, "Reject non-owners", "complete"), (1, "Owner updates", "complete")],
             [(1, "Owner updates", "complete"), (3, "Reject non-owners", "complete")],
         ]
-        for boundary in ("plan_complete", "slice_complete"):
-            for ledger_entries in entries:
-                with self.subTest(boundary=boundary, entries=ledger_entries):
-                    self.write_artifacts(ledger_entries=ledger_entries,
-                                         metadata={"Boundary state": boundary})
-                    self.check(error="ledger slices must match plan")
+        for ledger_entries in entries:
+            with self.subTest(entries=ledger_entries):
+                self.write_artifacts(ledger_entries=ledger_entries)
+                self.check(error="ledger slices must match plan")
 
     def test_plan_with_duplicate_or_skipped_numbers_is_rejected(self) -> None:
         for number in (1, 3):
@@ -155,10 +197,6 @@ class PlanBoundaryCheckTest(unittest.TestCase):
             with self.subTest(metadata=metadata):
                 self.write_artifacts(metadata=metadata)
                 self.check(error=error)
-
-    def test_slice_completion_requires_boundary_evidence(self) -> None:
-        self.write_artifacts(metadata={"Boundary state": "slice_complete", "Boundary evidence": "none"})
-        self.check(error="slice_complete requires concrete Boundary evidence")
 
     def test_unchecked_requirement_prevents_completion(self) -> None:
         self.write_artifacts(requirements="- [ ] Verify stored data is unchanged on rejection.")
@@ -222,12 +260,12 @@ class PlanBoundaryCheckTest(unittest.TestCase):
         )
         self.check()
 
-    def test_continuous_mode_rejects_intermediate_slice_handoff(self) -> None:
-        self.write_artifacts(metadata={"Execution mode": "continuous", "Boundary state": "slice_complete"})
-        self.check(error="slice_complete handoff is not allowed in continuous mode")
-
     def test_active_boundary_cannot_end_turn(self) -> None:
         self.write_artifacts(metadata={"Boundary state": "active"})
+        self.check(error="Boundary state must be")
+
+    def test_unknown_boundary_state_cannot_end_turn(self) -> None:
+        self.write_artifacts(metadata={"Boundary state": "unknown_state"})
         self.check(error="Boundary state must be")
 
     def test_code_examples_do_not_supply_control_fields_or_slices(self) -> None:

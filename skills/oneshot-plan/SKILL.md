@@ -11,7 +11,7 @@ Produce an execution-ready plan in one pass. Reuse supplied research and resolve
 
 The caller selects Luna, Sol, or Astra for planning according to problem complexity. Routine changes with a clear local pattern suit Luna; interacting components and consequential tradeoffs may warrant Sol; conflicting evidence or difficult design reasoning may warrant Astra. Do not switch models yourself. All three must produce the same execution-sufficient contract for Luna implementation; vary discovery effort, not the handoff quality bar.
 
-Honor an explicit `Automation mode: afk` or `Automation mode: interactive`; otherwise use `interactive`. Record the mode in both artifacts. This is separate from implementation's execution mode (`boundary-driven`, `single-slice`, or `continuous`). In AFK mode, use automated checks and include no blocking manual checkpoint or human-gated ledger requirement. Optional PR-review checks may be listed under `Review-time manual validation`; they are not completion requirements.
+Honor an explicit `Automation mode: afk` or `Automation mode: interactive`; otherwise use `interactive`. Record the mode in both artifacts. In AFK mode, use automated checks and include no blocking manual checkpoint or human-gated ledger requirement. Optional PR-review checks may be listed under `Review-time manual validation`; they are not completion requirements.
 
 ## Operating contract
 
@@ -119,7 +119,7 @@ Write:
 
 Use today’s date and the same descriptive name for both.
 
-Initialize the ledger's execution mode as `continuous` unless the caller explicitly selects another mode. This does not change the separate automation mode or remove required validation and checkpoints.
+Initialize the ledger's stopping state as `active`. This does not change the separate automation mode or remove required validation and checkpoints.
 
 The plan must contain:
 
@@ -192,7 +192,6 @@ Initialize the ledger as:
 - Design Doc: [supplied path or `incorporated inline`]
 - Automation mode: [same as plan]
 - Overall status: `not_started`
-- Execution mode: `continuous`
 - Boundary state: `active`
 - Boundary evidence: none
 - Validation: not run
@@ -220,7 +219,7 @@ Initialize the ledger as:
 
 Add all remaining slices to `Slice Status`, preserving the plan's exact slice numbers, names, and order. Use consecutive top-level numbered entries starting at 1 in both artifacts. Use only `pending | in_progress | complete | manual_checkpoint | blocked | cancelled`.
 
-The initialized ledger is not a valid implementation stopping boundary. At completion, `implement-plan` must record concrete `Boundary evidence` and `Validation`, check all remaining requirements, and set `Overall status: complete` when the plan is finished. The boundary checker verifies artifact consistency; functional correctness still requires the planned behavioral checks.
+The initialized ledger is not a valid implementation stopping state. At completion, `implement-plan` must record concrete `Boundary evidence` and `Validation`, check all remaining requirements, and set `Overall status: complete` when the plan is finished. The boundary checker verifies artifact consistency; functional correctness still requires the planned behavioral checks.
 
 ### Slice detail example
 

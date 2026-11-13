@@ -1,0 +1,3 @@
+interface:
+  display_name: "Split Pull Requests"
+  short_description: "Split working copy changes into pull requests"
