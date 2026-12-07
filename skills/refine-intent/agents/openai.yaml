@@ -1,0 +1,4 @@
+interface:
+  display_name: "Refine Intent"
+  short_description: "Turn rough ideas into agent-ready implementation briefs"
+  default_prompt: "Use $refine-intent to ground my rough request in the codebase and turn it into a brief an implementation agent can execute."

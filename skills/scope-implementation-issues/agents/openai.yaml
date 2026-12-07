@@ -1,4 +1,0 @@
-interface:
-  display_name: "Scope Implementation Issues"
-  short_description: "Scope changes together and shape small implementation tickets"
-  default_prompt: "Use $scope-implementation-issues to work through the scope of this conversation, reuse our research, and break the agreed changes into small, independently deliverable tickets."
