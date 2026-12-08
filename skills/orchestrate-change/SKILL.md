@@ -12,15 +12,15 @@ Carry the user's intent to a verified local change ready for human review. The c
 - Accept pasted Linear ticket content, a ticket ID or link, a rough intent, or existing workflow artifacts. Start with the desired outcome and any known constraints. If there is enough direction to investigate, delegate research before asking questions that repository evidence could answer. Have the research agent fetch referenced inputs with available tools. Ask for the relevant text only when it is inaccessible and needed.
 - Ask the user only for consequential scope and product choices, with the evidence, viable options, and a recommendation. Leave settled choices closed unless new evidence or user feedback changes them. Honor a request to stop after research.
 - Set the phase model and reasoning effort explicitly in the delegation tool's launch settings. In T3 Code, pass the selected model in `target.model` and set `target.options.reasoningEffort` on every delegation. Follow the runtime's rules for model availability and waits.
-- Default every Sol phase to Medium. Select High explicitly when a specific complexity in the task warrants it, such as a consequential design tradeoff or interacting constraints that make execution difficult to reason through. Use Medium when the need for High is unclear. Honor the user's explicit effort choices.
+- Use Sol Medium for design unless the user explicitly requests a different effort. Default other Sol phases to Medium, selecting High only when the reasoning itself is difficult. A change or decision being consequential does not by itself make it complex or warrant High. Honor the user's explicit effort choices.
 - Keep Luna as the default for research and implementation, tuning effort within Luna first. Narrow or split the work when helpful. Route unresolved design decisions to design or planning so the implementer has a clear contract. Escalate the model only for a specific demonstrated need and within the user's instructions.
 - Give each agent its phase skill, repository and workspace, relevant user decisions, inputs, write scope, and expected handoff. Ask for a concise result with artifact paths, evidence, validation results, material open questions, and the next dependency. Use the same working copy across phases so every agent sees the actual changes and the PR delegate can commit them there. Run phases that edit or validate the same change set in sequence. Preserve unrelated edits and carry the chosen comparison base through review and publication.
 
 | Phase | Default model and effort | Skill |
 | --- | --- | --- |
 | Research | GPT-6 Luna High | [research-codebase](../research-codebase/SKILL.md) |
-| Design | GPT-6.2 Sol Medium | [design-doc](../design-doc/SKILL.md) |
-| Planning | GPT-6.2 Sol Medium | [oneshot-plan](../oneshot-plan/SKILL.md) |
+| Design | GPT-6.1 Sol Medium | [design-doc](../design-doc/SKILL.md) |
+| Planning | GPT-6.1 Sol Medium | [oneshot-plan](../oneshot-plan/SKILL.md) |
 | Implementation | GPT-6 Luna High | [implement-plan](../implement-plan/SKILL.md) for planned work |
 | Simplification | GPT-6.1 Terra Medium | [simplify-implementation](../simplify-implementation/SKILL.md) |
 | Verification | GPT-6.1 Terra Medium | [verify-implementation](../verify-implementation/SKILL.md) |
